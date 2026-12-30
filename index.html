@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>短视频制作画布</title>
+<link rel="stylesheet" href="studio.css"><style>
+*{box-sizing:border-box}body{margin:0;background:#111;color:#eee;font:14px Inter,"Microsoft YaHei",sans-serif;overflow:hidden}button,input,textarea,select{font:inherit;color:inherit}button{background:#222;border:1px solid #373737;border-radius:7px;padding:8px 12px;cursor:pointer;white-space:nowrap}button:hover{background:#333}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #0ca4fb}button:disabled{opacity:.4;cursor:default}.primary{background:#166694;border-color:#2689bf}.top{position:absolute;z-index:4;inset:0 0 auto;height:56px;background:#141414;display:flex;gap:10px;align-items:center;padding:0 18px;border-bottom:1px solid #303030;overflow-x:auto}.top strong{font-size:16px}.top .gap{flex:1}.muted,small{color:#a3a3a3}.dot{background:#26a8fb;width:11px;height:11px;border-radius:3px;transform:rotate(-22deg)}#viewport{position:absolute;inset:56px 0 0;overflow:hidden;touch-action:none;background-image:radial-gradient(#323232 1px,transparent 1px);background-size:18px 18px;cursor:grab}#viewport.panning{cursor:grabbing}#world{position:absolute;transform-origin:0 0;width:0;height:0}#wires{position:absolute;overflow:visible;pointer-events:none;left:0;top:0}.node{width:218px;position:absolute;border-radius:8px;color:#ddd;background:#222;border:1px solid #434343;cursor:default}.node.selected{outline:2px solid #22a9ff;outline-offset:2px}.node header{padding:11px 12px;cursor:grab;display:flex;align-items:center;justify-content:space-between;gap:6px;font-weight:650}.node header small{font-weight:400}.preview{width:100%;height:112px;object-fit:cover;display:block}.preview.identity{object-fit:contain;background:#39332e}.preview.product{object-fit:contain;background:#e2dbd1}.node p{margin:0;padding:11px 13px;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;line-height:1.5;font-size:13px}.port{position:absolute;top:50%;border-radius:50%;width:12px;height:12px;padding:0;background:#111;border:2px solid #27aaff;transform:translateY(-50%)}.in{left:-7px}.out{right:-7px}.port.active{background:#27aaff}.rail{position:absolute;z-index:3;left:12px;top:50%;transform:translateY(-50%);display:grid;gap:5px;padding:6px;background:#191919;border:1px solid #333;border-radius:11px}.rail button{width:36px;height:34px;padding:0;font-size:18px}.bottom{position:absolute;z-index:3;bottom:14px;left:13px;display:flex;align-items:center;gap:6px;background:#181818;border:1px solid #2e2e2e;border-radius:9px;padding:5px}.bottom button{padding:5px 9px}.boardlabel{position:absolute;top:42px;left:0;color:#bbb;border:1px solid #525252;background:#1e1e1e;border-radius:5px;padding:5px 10px;white-space:nowrap}.group{position:absolute;left:-22px;top:70px;width:1288px;height:530px;border:1px solid #373737;border-radius:12px;background:#1919196b;pointer-events:none}#panel{display:none;position:absolute;right:12px;top:70px;bottom:14px;width:min(345px,84vw);overflow:auto;background:#1c1c1c;border:1px solid #444;border-radius:10px;padding:15px;z-index:4;box-shadow:0 12px 40px #0007}#panel.open{display:block}#panel h2{font-size:17px;margin:0 0 13px}#panel .row{display:flex;gap:8px;flex-wrap:wrap;margin:9px 0}label{display:block;color:#c1c1c1;margin:12px 0 0}input,textarea,select{display:block;width:100%;background:#151515;border:1px solid #444;border-radius:6px;padding:7px 8px;margin-top:5px}textarea{min-height:62px;resize:vertical}input[type=checkbox]{display:inline;width:auto;margin-right:7px}.warning{color:#f5bb6b}#status{position:absolute;bottom:17px;right:16px;padding:7px 10px;background:#191919;border-radius:6px;pointer-events:none;z-index:5;color:#b9d9ec;max-width:60vw}video.preview{height:130px;background:#131313}
+</style>
+<div class="top"><i class="dot"></i><strong>短视频制作画布</strong><span id="count" class="muted"></span><span class="gap"></span><button id="gallery">商品图库</button><button id="wardrobe">换装</button><button id="compare">视频对照</button><button id="muse">Muse Swap</button><button id="upscale">4K 超分</button><button id="swap">换商品</button><button id="undo">撤销换品</button><button id="save">保存项目</button><button id="load">打开项目</button><button id="export" class="primary">导出 Muse 分镜</button></div>
+<main id="viewport" aria-label="无限画布"><div id="world"><div class="group"></div><div class="boardlabel">素材与制作流程</div><svg id="wires" width="1" height="1"></svg><div id="nodes"></div></div></main>
+<nav class="rail" aria-label="画布工具"><button data-add="note" title="添加备注" aria-label="添加备注">T</button><button data-add="asset" title="添加素材" aria-label="添加素材">▧</button><button data-add="shot" title="添加镜头" aria-label="添加镜头">▹</button></nav>
+<div class="bottom"><button id="minus" aria-label="缩小">−</button><span id="pct"></span><button id="plus" aria-label="放大">+</button><button id="fit">适应画布</button><button id="fullscreen">全屏</button></div><aside id="panel"></aside><div id="job-result" role="status" hidden></div><div id="status" role="status" hidden></div><input type="file" id="import" accept=".json" hidden style="display:none">
+<script>
+const $=id=>document.getElementById(id);
+const types={upscale:"本地处理",plan:"拍摄计划",reference:"参考视频",identity:"人物定稿",product:"商品资料",change:"变装连续性",shot:"镜头",review:"质检与交付",comparison:"视频对照",asset:"素材",note:"备注"};
+const products={
+  sample:{name:"待填写商品",purpose:"",handling:"",closeup:"",claim:"",source:"",images:{}},
+  cup:{name:"便携保温杯（演示）",purpose:"随身携带",handling:"单手握杯，另一手旋开杯盖，再合上放到桌面",closeup:"杯盖、杯口与握持位置",claim:"旋盖设计（演示）",source:"虚构演示，实物待核实",images:{}}
+};
+const initial=()=>({product:structuredClone(products.sample),preset:"sample",locked:false,previous:null,nodes:[
+{id:"plan",type:"plan",x:0,y:105,title:"拍摄计划",text:"写下主题、镜头计划和预期效果。示例：开场展示商品，中段演示使用，收尾拍细节。",audience:"",scene:"",duration:12},
+{id:"reference",type:"reference",x:0,y:295,title:"参考视频",text:"可上传视频或填链接。使用范围：动作与机位。",url:"",role:"动作、机位"},
+{id:"identity",type:"identity",x:267,y:105,title:"人物定稿",text:"添加有权使用的人物素材，记录外观和体态要求。",assets:{}},
+{id:"product",type:"product",x:267,y:365,title:"商品资料",text:""},
+{id:"change",type:"change",x:534,y:105,title:"变装连续性",text:"固定机位与光向。用手势遮挡做硬切，变装前后肩线和商品接触点对齐。",before:"",after:"",cut:"",assets:{}},
+{id:"hook",type:"shot",stage:0,x:801,y:105,title:"开场 · 商品钩子",text:"",status:"计划中"},
+{id:"demo",type:"shot",stage:1,x:801,y:280,title:"中段 · 使用与换装",text:"",status:"计划中"},
+{id:"detail",type:"shot",stage:2,x:801,y:455,title:"收尾 · 商品特写",text:"",status:"计划中"},
+{id:"upscale-node",type:"upscale",x:1335,y:263,title:"4K 超分",text:"导入试片、选择处理方式并下载结果。"},
+{id:"review",type:"review",x:1068,y:263,title:"质检与交付",text:"人物、商品、动作、切点、音轨、规格",checks:[],native:"待记录",delivery:"竖屏 2160 × 3840",upscale:"待确认"}
+],edges:[["plan","identity"],["plan","change"],["reference","change"],["identity","change"],["product","hook"],["product","demo"],["product","detail"],["change","demo"],["hook","review"],["demo","review"],["detail","review"],["review","upscale-node"]]});
+const storage="muse-public-canvas-v1";
+let projectStorage=storage;
+const valid=p=>p&&Array.isArray(p.nodes)&&Array.isArray(p.edges)&&p.product&&p.nodes.every(n=>n.id&&types[n.type]&&Number.isFinite(n.x)&&Number.isFinite(n.y));
+let project=initial();
+try{const stored=JSON.parse(localStorage.getItem(storage));if(valid(stored))project=stored;}catch{}
+let view={x:80,y:0,z:1},selected=null,linkFrom=null,bannerTimer;
+const checks=["脸型和体态","商品和接触点","动作和镜头","变装切点","音轨和节拍","原生及交付尺寸"];
+const nodeBy=id=>project.nodes.find(n=>n.id===id);
+function tell(message){$("status").hidden=false;$("status").textContent=message;clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>$("status").hidden=true,4000);}
+function persist(){try{localStorage.setItem(projectStorage,JSON.stringify(project));return true;}catch{tell("浏览器空间不足，请用「保存项目」下载备份。");return false;}}
+function flow(p=project.product){
+  const d=Number(nodeBy("plan")?.duration)||12, a=Math.round(d*.25*10)/10,b=Math.round(d*.75*10)/10;
+  return [
+   {time:[0,a],line:"今天试试这个"+p.name+"。",action:"先展示"+p.name+"，交代用途："+(p.purpose||"待填写")},
+   {time:[a,b],line:p.claim?"看这里："+p.claim+"。":"这里展示实际使用方式。",action:p.handling||"持物动作待填写"},
+   {time:[b,d],line:"近一点看细节。",action:"特写："+(p.closeup||"待填写")}
+  ];
+}
+function nodeText(n){
+  if(n.type==="product")return project.product.name+" / "+project.product.purpose;
+  if(n.type==="shot"&&n.stage!==undefined){
+    const f=flow()[n.stage];return f.time.join("–")+" 秒  "+f.action+"\n"+(n.text||f.line);
+  }
+  return n.text;
+}
+function mediaFor(n){
+  if(n.type==="product")return project.product.images.front;
+  if(n.type==="identity")return n.assets?.face;
+  return n.media?.url;
+}
+function drawNodes(){
+  $("nodes").replaceChildren();
+  for(const n of project.nodes){
+    const el=document.createElement("article");
+    el.className="node"+(selected===n.id?" selected":"");el.dataset.id=n.id;el.style.left=n.x+"px";el.style.top=n.y+"px";
+    const head=document.createElement("header");head.append(document.createTextNode(n.title));
+    const meta=document.createElement("small");meta.textContent=n.type==="identity"&&project.locked?"已锁":n.status==="待更新"?"待更新":types[n.type];head.append(meta);el.append(head);
+    const url=mediaFor(n);
+    if(url){
+      const image=document.createElement(n.media?.kind==="video"?"video":"img");image.className="preview "+n.type;
+      image.src=url;if(image.tagName==="VIDEO"){image.muted=true;image.preload="metadata";}
+      else{image.alt="";image.draggable=false;}el.append(image);
+    }
+    const p=document.createElement("p");p.textContent=nodeText(n)||"点击添加内容";el.append(p);
+    for(const side of ["in","out"]){
+      const b=document.createElement("button");b.className="port "+side+(side==="out"&&linkFrom===n.id?" active":"");b.title=side==="out"?"选择连线起点":"连接到此节点";b.setAttribute("aria-label",b.title+" "+n.title);
+      b.onclick=e=>{e.stopPropagation();if(side==="out"){linkFrom=n.id;tell("选择目标节点左侧的连接点。");}
+        else if(linkFrom&&linkFrom!==n.id){if(!project.edges.some(([a,b])=>a===linkFrom&&b===n.id))project.edges.push([linkFrom,n.id]);linkFrom=null;persist();}
+        drawNodes();};el.append(b);
+    }
+    el.onclick=()=>{if(Date.now()<(el.skipClick||0))return;selected=n.id;drawNodes();showPanel();};
+    head.onpointerdown=e=>startNodeDrag(e,n,el);
+    $("nodes").append(el);
+  }
+  $("count").textContent="节点 "+project.nodes.length;
+  drawWires();
+}
+function drawWires(){
+  const svg=$("wires");svg.replaceChildren();
+  for(const [a,b] of project.edges){
+    const from=nodeBy(a),to=nodeBy(b);if(!from||!to)continue;
+    const ix=from.x+218,ox=to.x,iy=from.y+($("nodes").querySelector('[data-id="'+CSS.escape(a)+'"]')?.offsetHeight||70)/2,oy=to.y+($("nodes").querySelector('[data-id="'+CSS.escape(b)+'"]')?.offsetHeight||70)/2,curve=Math.max(65,(ox-ix)*.5);
+    const path=document.createElementNS("http://www.w3.org/2000/svg","path");path.setAttribute("d",`M${ix} ${iy} C${ix+curve} ${iy} ${ox-curve} ${oy} ${ox} ${oy}`);path.setAttribute("stroke","#219de8");path.setAttribute("stroke-width","1.65");path.setAttribute("fill","none");path.setAttribute("opacity",".85");svg.append(path);
+  }
+}
+function drag(event,move,end){const box=event.currentTarget;box.setPointerCapture(event.pointerId);box.onpointermove=move;box.onpointerup=box.onpointercancel=()=>{box.onpointermove=null;box.onpointerup=null;box.onpointercancel=null;end();};}
+function startNodeDrag(e,n,el){if(e.button!==0)return;const start={x:e.clientX,y:e.clientY,nx:n.x,ny:n.y};let moved=false;
+  drag(e,next=>{const dx=next.clientX-start.x,dy=next.clientY-start.y;if(!moved&&Math.hypot(dx,dy)<4)return;moved=true;n.x=start.nx+dx/view.z;n.y=start.ny+dy/view.z;el.style.left=n.x+"px";el.style.top=n.y+"px";drawWires();},()=>{if(moved){el.skipClick=Date.now()+250;persist();}});
+}
+function applyView(){const {x,y,z}=view;$("world").style.transform=`translate(${x}px,${y}px) scale(${z})`;$("viewport").style.backgroundPosition=x+"px "+y+"px";$("viewport").style.backgroundSize=18*z+"px "+18*z+"px";$("pct").textContent=Math.round(z*100)+"%";}
+function fit(){const v=$("viewport");const minX=Math.min(-28,...project.nodes.map(n=>n.x-20)),minY=Math.min(42,...project.nodes.map(n=>n.y-20));const maxX=Math.max(1266,...project.nodes.map(n=>n.x+245)),maxY=Math.max(600,...project.nodes.map(n=>n.y+220));const z=Math.max(.15,Math.min(1.25,(v.clientWidth-100)/(maxX-minX),(v.clientHeight-75)/(maxY-minY)));view={x:(v.clientWidth-(maxX-minX)*z)/2-minX*z+12,y:30-minY*z,z};applyView();}
+function zoom(f,cx=$("viewport").clientWidth/2,cy=$("viewport").clientHeight/2){const z=Math.max(.15,Math.min(2.8,view.z*f)),ratio=z/view.z;view={x:cx-(cx-view.x)*ratio,y:cy-(cy-view.y)*ratio,z};applyView();}
+$("viewport").onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY/500),e.clientX,e.clientY-$("viewport").getBoundingClientRect().top);};
+$("viewport").onpointerdown=e=>{if(e.target.closest(".node")||e.button!==0&&e.button!==1)return;const start={...view,cx:e.clientX,cy:e.clientY};let moved=false;$("viewport").classList.add("panning");drag(e,k=>{const dx=k.clientX-start.cx,dy=k.clientY-start.cy;moved ||= Math.hypot(dx,dy)>4;view.x=start.x+dx;view.y=start.y+dy;applyView();},()=>{$("viewport").classList.remove("panning");if(!moved){selected=null;drawNodes();showPanel();}});};
+$("plus").onclick=()=>zoom(1.2);$("minus").onclick=()=>zoom(1/1.2);$("fit").onclick=fit;
+function button(label,fn){const b=document.createElement("button");b.textContent=label;b.onclick=fn;return b;}
+function field(parent,label,value,change,kind="text",disabled=false){
+  const l=document.createElement("label");l.textContent=label;const input=document.createElement(kind==="textarea"?"textarea":"input");if(kind!=="textarea")input.type=kind;input.value=value??"";input.disabled=disabled;input.onchange=()=>{change(input.value);persist();drawNodes();};l.append(input);parent.append(l);return input;
+}
+function upload(parent,label,value,onChange,accept="image/*",disabled=false){
+  const l=document.createElement("label");l.textContent=label+" · "+(value?"已绑定":"缺素材");const f=document.createElement("input");f.type="file";f.accept=accept;f.disabled=disabled;f.onchange=()=>{const file=f.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{onChange(reader.result,file);persist();drawNodes();showPanel();};reader.onerror=()=>tell("素材读取失败。");reader.readAsDataURL(file);};l.append(f);parent.append(l);
+}
+function showPanel(){
+  const panel=$("panel");panel.replaceChildren();const n=nodeBy(selected);panel.classList.toggle("open",!!n);if(!n)return;
+  const head=document.createElement("h2");head.textContent=n.title;const close=button("关闭",()=>{selected=null;showPanel();drawNodes();});close.style.float="right";panel.append(close,head);
+  field(panel,"节点名称",n.title,v=>{n.title=v;head.textContent=v;});
+  if(n.type==="product"){
+    const p=project.product;for(const [k,l] of Object.entries({name:"商品名",purpose:"用途",handling:"拿法、挂点与展示动作",closeup:"特写细节",claim:"已核实卖点",source:"规格与证据来源"}))
+      field(panel,l,p[k],v=>{p[k]=v;markShots();},k==="handling"?"textarea":"text");
+    for(const [k,l] of Object.entries({front:"正面",side:"侧面",back:"背面",detail:"细节"}))upload(panel,l,p.images[k],v=>{p.images[k]=v;markShots();});
+    const search=button("在新标签搜索商品",()=>window.open("https://www.bing.com/images/search?q="+encodeURIComponent(p.name+" 商品 三视图"),"_blank","noopener"));panel.append(search);
+  }else if(n.type==="identity"){
+    panel.append(button(project.locked?"解锁人物素材":"锁定人物素材",()=>{project.locked=!project.locked;persist();drawNodes();showPanel();}));
+    for(const [k,l] of Object.entries({face:"定稿正脸",side:"定稿侧脸",body:"体态 / 动态参考"}))upload(panel,l,n.assets?.[k],v=>{(n.assets??={})[k]=v;},k==="body"?"image/*,video/*":"image/*",project.locked);
+    field(panel,"身份与体态约束",n.text,v=>n.text=v,"textarea",project.locked);
+  }else{
+    field(panel,"内容或镜头补充",n.text,v=>n.text=v,"textarea");
+    const fields={plan:{audience:"受众",scene:"机位、场景与灯光",duration:"目标时长（秒）"},reference:{url:"参考链接（可空）",role:"只参考哪些内容"},change:{before:"变装前",after:"变装后",cut:"切换帧或节拍"},review:{native:"最高原生分辨率",delivery:"交付尺寸",upscale:"超分记录"}}[n.type]||{};
+    for(const [k,l] of Object.entries(fields))field(panel,l,n[k],v=>{n[k]=k==="duration"?Math.max(1,Number(v)||12):v;if(n.type==="plan"||n.type==="change"||n.type==="reference")markShots();},k==="duration"?"number":"text");
+    if(n.type==="change")for(const [k,l] of Object.entries({before:"变装前参考",after:"变装后参考",cut:"切换帧参考"}))upload(panel,l,n.assets?.[k],v=>{(n.assets??={})[k]=v;});
+    if(["reference","asset","shot"].includes(n.type))upload(panel,"本地素材",n.media?.url,(url,file)=>n.media=typeof url==="object"?url:{url,kind:file.type.startsWith("video/")?"video":"image",name:file.name},"image/*,video/*");
+    if(n.type==="shot"&&n.stage!==undefined){
+      const current=document.createElement("p");current.textContent=nodeText(n);panel.append(current,button("标为已检查",()=>{n.status="已检查";persist();drawNodes();showPanel();}));
+    }
+    if(n.type==="review"&&project.previous){ const label=document.createElement("h3");label.textContent="换品差异";panel.append(label);const old=flow(project.previous.product),now=flow();["开场","使用与换装","特写"].forEach((name,i)=>{const before=document.createElement("p"),after=document.createElement("p");before.className="muted";before.textContent=name+"原版 "+old[i].action+" / "+old[i].line;after.textContent=name+"新版 "+now[i].action+" / "+now[i].line;panel.append(before,after);}); }
+    if(n.type==="review")for(const item of checks){
+      const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.checked=n.checks.includes(item);c.onchange=()=>{n.checks=c.checked?[...n.checks,item]:n.checks.filter(x=>x!==item);persist();};l.append(c,document.createTextNode(item));panel.append(l);
+    }
+  }
+  const row=document.createElement("div");row.className="row";const links=project.edges.filter(edge=>edge.includes(n.id));for(const edge of links)row.append(button("断开 "+(nodeBy(edge.find(x=>x!==n.id))?.title||"节点"),()=>{project.edges=project.edges.filter(link=>link!==edge);persist();drawNodes();showPanel();}));panel.append(row);
+}
+function markShots(){for(const n of project.nodes)if(n.type==="shot"&&n.stage!==undefined)n.status="待更新";}
+function download(name,value,type){const href=URL.createObjectURL(new Blob([value],{type}));const a=document.createElement("a");a.href=href;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);}
+$("swap").onclick=()=>{
+  project.previous={product:structuredClone(project.product),preset:project.preset,statuses:project.nodes.filter(n=>n.type==="shot").map(n=>[n.id,n.status])};
+  project.preset="cup";project.product=structuredClone(products[project.preset]);markShots();persist();drawNodes();showPanel();tell("已换成"+project.product.name+"。三个镜头的动作、台词和特写已更新。");
+};
+$("undo").onclick=()=>{if(!project.previous){tell("没有可撤销的换品。");return;}const p=project.previous;project.product=p.product;project.preset=p.preset;for(const [id,status] of p.statuses){const n=nodeBy(id);if(n)n.status=status;}project.previous=null;persist();drawNodes();showPanel();tell("已恢复上一款商品。");};
+document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{const type=b.dataset.add,id=crypto.randomUUID();project.nodes.push({id,type,title:types[type],x:($("viewport").clientWidth*.5-view.x)/view.z,y:($("viewport").clientHeight*.4-view.y)/view.z,text:""});selected=id;persist();drawNodes();showPanel();});
+$("save").onclick=()=>download("短视频项目.json",JSON.stringify(project,null,2),"application/json");
+$("load").onclick=()=>$("import").click();
+$("import").onchange=async()=>{const f=$("import").files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!valid(data))throw new Error();project=data;selected=null;linkFrom=null;persist();drawNodes();showPanel();fit();tell("项目已打开。");}catch{tell("文件无法读取。请选择画布导出的项目 JSON。");}$("import").value="";};
+$("export").onclick=()=>{
+  const plan=nodeBy("plan"),id=nodeBy("identity"),ref=nodeBy("reference"),change=nodeBy("change"),review=nodeBy("review"),p=project.product;
+  const lines=["# Muse 分镜交接",`商品：${p.name}`,`证据：${p.source||"待补"}`,`拍摄：${plan?.text||""} ${plan?.scene||""}`,`身份：${id?.text||""}（${project.locked?"锁定":"未锁定"}）`,`参考：${ref?.url||ref?.media?.name||"暂无"} / ${ref?.role||""}`,`变装：${change?.before||""} → ${change?.after||""}，${change?.cut||""}。 ${change?.text||""}`,"","## 分镜"];
+  for(const n of project.nodes.filter(n=>n.type==="shot"))lines.push(`### ${n.title}`,nodeText(n),`状态：${n.status||"计划中"}`,"");
+  lines.push(`交付：${review?.delivery||""}，原生：${review?.native||""}，超分：${review?.upscale||""}`,"上传生成时，请同时附上画布中绑定的角色、商品和镜头素材。");
+  download("Muse分镜交接.md",lines.join("\n"),"text/markdown;charset=utf-8");
+};
+drawNodes();fit();
+</script><script src="studio.js"></script></html>
+
+
+
